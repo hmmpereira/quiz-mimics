@@ -150,7 +150,13 @@ export function validarPerguntas(tab) {
 
 // Diz se um link é de imagem ou de som, pela terminação do ficheiro.
 export function mediaDe(link) {
-  const u = String(link || "").trim();
+  let u = String(link || "").trim();
+  // Um link da página do GitHub (github.com/dono/repo/blob/ramo/ficheiro) mostra uma página, não o ficheiro:
+  // troca-se pelo link direto do ficheiro.
+  const gh = u.match(/^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+?)(?:[?#].*)?$/i);
+  if (gh) u = `https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${gh[3]}`;
+  // Acentos escritos de formas diferentes (á como um carácter ou como a + acento) dão links diferentes.
+  try { u = u.normalize("NFC"); } catch { /* navegador antigo */ }
   const fim = u.split(/[?#]/)[0].toLowerCase();
   if (/\.(jpe?g|png|gif|webp|svg)$/.test(fim)) return { t: "img", u };
   if (/\.(mp3|m4a|aac|ogg|oga|wav)$/.test(fim)) return { t: "aud", u };
