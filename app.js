@@ -37,6 +37,8 @@ const porOrdem = (eq) => Object.keys(eq || {}).sort((a, b) => (eq[a].ord ?? 99) 
 const membros = (t) => (t && t.m) || [];
 const tempoAcabou = () => { const e = S.estado; return !!(e && e.startedAt && net.now() >= e.startedAt + e.duracao * 1000); };
 const jokersDaPergunta = () => { const e = S.estado; return Object.keys(S.jokers).filter((id) => S.jokers[id] === e.qKey && S.equipas && S.equipas[id]); };
+// Ainda há alguma equipa com telemóvel e com o joker por usar?
+const haJokerPorJogar = () => Object.entries(S.equipas || {}).some(([id, t]) => t.cap && !S.jokers[id]);
 const nomesJoker = () => jokersDaPergunta().map((id) => S.equipas[id].nome);
 const equipasComTel = () => porOrdem(S.equipas).filter((id) => S.equipas[id].cap);
 const FASES_MIMICA = ["mpre", "mimica", "mreveal"];
@@ -436,7 +438,9 @@ VISTAS.host = () => {
     botoes = `<button class="btn" data-act="comecar" ${nTel ? "" : "disabled"}>Começar o jogo</button>${avisoMimica}${nTel ? (falta ? `<p class="nota">${plural(falta, "equipa ainda está", "equipas ainda estão")} sem telemóvel. Pode entrar mais tarde.</p>` : "") : `<p class="nota">Falta pelo menos uma equipa com telemóvel.</p>`}`;
   } else if (e.phase === "pre") {
     const jog = nomesJoker();
-    corpo = `<section class="cartao">${etiquetas(e)}<h1>Hora do joker</h1>
+    corpo = !jog.length && !haJokerPorJogar() ? `<section class="cartao">${etiquetas(e)}<h1>Próximo tema</h1>
+      <p>As equipas veem o tema e a dificuldade. A pergunta aparece quando o tempo acabar.</p>${relogio()}
+      <p>Já não há jokers por jogar.</p></section>` : `<section class="cartao">${etiquetas(e)}<h1>Hora do joker</h1>
       <p>As equipas veem o tema e a dificuldade e decidem se apostam. A pergunta aparece quando o tempo acabar.</p>${relogio()}
       <p>${jog.length ? `Jogaram o joker: ${jog.map(esc).join(", ")}.` : "Ainda ninguém jogou o joker."}</p></section>`;
     botoes = `<button class="btn" data-act="mostrar">Mostrar a pergunta já</button><button class="btn sec" data-act="saltar">Saltar esta pergunta</button>`;
@@ -630,7 +634,8 @@ function tabela(hist, adj, ganhos) {
   return L.classificacao(L.totais(hist, adj, eq), eq, S.estado && S.estado.scores, ganhos);
 }
 
-// Antes de cada pergunta há uns segundos para jogar o joker, se ainda houver equipas com ele.
+// Nos jogos com joker, antes de cada pergunta há uns segundos para ver o tema e jogar o joker.
+// O tema continua a aparecer depois de todas as equipas terem usado o joker.
 async function proximaPergunta(i, direto = false) {
   const deck = S.priv.deck;
   if (i >= deck.length) return net.patch(caminho("state"), { phase: "final", scores: tabela(S.priv.hist, S.priv.adj) });
@@ -638,9 +643,7 @@ async function proximaPergunta(i, direto = false) {
   const cfg = S.estado.cfg;
   const comum = { qNum: i + 1, qKey: "q" + i, startedAt: net.ts(), answered: null, reveal: null, som: null };
   const resumo = { tema: q.tema, dif: q.dif, tipo: q.tipo, bonus: !!q.bonus, pts: L.pontos(q.dif, cfg.pts) };
-  const eq = S.equipas || {};
-  const haJoker = cfg.joker && !direto && Object.keys(eq).some((id) => eq[id].cap && !S.jokers[id]);
-  if (haJoker) return net.patch(caminho("state"), { ...comum, phase: "pre", q: resumo, duracao: cfg.joker.tempo || 8 });
+  if (cfg.joker && !direto) return net.patch(caminho("state"), { ...comum, phase: "pre", q: resumo, duracao: cfg.joker.tempo || 8 });
   return net.patch(caminho("state"), {
     ...comum,
     phase: "question",
@@ -982,13 +985,14 @@ VISTAS.ecra = () => {
   }
   if (e.phase === "pre") {
     const jog = nomesJoker();
+    const semJoker = !jog.length && !haJokerPorJogar();
     return `<div class="grinalda"></div><main class="e-pre">
       <p class="e-num">Pergunta ${e.qNum} de ${e.total}</p>
       <h1 class="titulo">${esc(e.q.tema)}</h1>
       <p class="etiquetas"><span class="etq">${DIFS[e.q.dif]}</span><span class="etq">${e.q.pts} pontos</span>${e.q.bonus ? `<span class="etq dobro">Vale a dobrar</span>` : ""}</p>
-      <p class="e-joker">Quem arrisca o joker?</p>
+      <p class="e-joker">${semJoker ? "Preparem-se!" : "Quem arrisca o joker?"}</p>
       ${relogio()}
-      <p class="e-pe">${jog.length ? `Joker em jogo: ${jog.map(esc).join(", ")}` : `Certo conta a dobrar, errado custa ${Math.abs(e.cfg.joker ? e.cfg.joker.errado : 0)} pontos.`}</p></main>`;
+      <p class="e-pe">${semJoker ? "A pergunta está quase a aparecer." : jog.length ? `Joker em jogo: ${jog.map(esc).join(", ")}` : `Certo conta a dobrar, errado custa ${Math.abs(e.cfg.joker ? e.cfg.joker.errado : 0)} pontos.`}</p></main>`;
   }
   if (e.phase === "question" || e.phase === "reveal") {
     const rev = e.phase === "reveal" ? e.reveal || {} : null;
