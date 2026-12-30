@@ -1042,12 +1042,17 @@ function semEquipa(e) {
   const ficha = (corpo) => `<main class="centro"><div class="grinalda"></div>${corpo}</main>`;
   if (m === "livre") {
     if (e.phase === "final") return acabou();
-    return ficha(`<h1 class="logo peq">${esc(NOME_DO_JOGO)}</h1>
+    // Equipas que ficaram sem telemóvel: outro telemóvel pode continuar por elas.
+    const semTel = ids.filter((id) => !eq[id].cap);
+    const existentes = semTel.length ? `<section class="cartao"><h2>A vossa equipa já existe?</h2>
+        <p class="ajuda">Estas equipas estão sem telemóvel. Escolham a vossa para continuar com os mesmos pontos.</p>
+        ${semTel.map((id) => `<button class="btn" data-act="reclamar" data-id="${esc(id)}">${esc(eq[id].nome)}</button>`).join("")}</section>` : "";
+    return ficha(`<h1 class="logo peq">${esc(NOME_DO_JOGO)}</h1>${existentes}
       <form class="cartao" data-form="juntar">
-        <label for="nome">Nome da equipa</label>
+        <label for="nome">${semTel.length ? "Ou criem uma equipa nova" : "Nome da equipa"}</label>
         <input id="nome" maxlength="24" autocomplete="off" required placeholder="Os Imbatíveis">
         <p class="ajuda">Este telemóvel fica a ser o da equipa. É nele que se responde.</p>
-        ${erro}<button class="btn">Entrar na sala ${SALA}</button>
+        ${erro}<button class="btn">${semTel.length ? "Criar equipa nova" : `Entrar na sala ${SALA}`}</button>
       </form>`);
   }
   if (m === "scan") {
@@ -1230,8 +1235,11 @@ FORMS.juntar = async (form) => {
   const repetido = Object.values(S.equipas || {}).some((t) => L.norm(t.nome) === L.norm(nome));
   if (repetido) { S.ui.erroNome = "Já há uma equipa com esse nome. Escolham outro."; return pintar(); }
   S.ui.erroNome = "";
+  // Se este telemóvel já criou uma equipa, a nova leva outro identificador, para não a apagar.
+  let id = S.uid;
+  for (let n = 2; S.equipas && S.equipas[id]; n++) id = `${S.uid}-${n}`;
   try {
-    await net.put(caminho("teams/" + S.uid), { nome, cap: S.uid, at: net.ts() });
+    await net.put(caminho("teams/" + id), { nome, cap: S.uid, at: net.ts() });
   } catch (e) {
     console.error(e);
     S.ui.erroNome = "Não deu para entrar. Verifica a ligação à internet e tenta outra vez.";
